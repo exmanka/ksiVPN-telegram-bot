@@ -179,7 +179,7 @@ POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=54320 \
   .venv/bin/python scripts/sync_remnawave_squads.py --apply
 ```
 
-First time all squads have empty `pool_ids`. You need to assign pools by UUID.  Older databases require [migration 016](postgres/migrations/016_remnawave_squad_pools.sql) first.
+First time all squads have empty `pool_ids`. You need to assign pools by UUID. Older databases require [migration 016](postgres/migrations/016_remnawave_squad_pools.sql) first.
 
 ```sql
 SELECT name, squad_uuid, pool_ids, is_active, is_assignable FROM remnawave_internal_squads;
