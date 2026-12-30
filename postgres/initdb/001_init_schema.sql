@@ -254,7 +254,8 @@ CREATE TABLE remnawave_internal_squads (
 	is_active BOOLEAN NOT NULL DEFAULT TRUE,      -- synced from panel; FALSE = squad no longer exists in panel
 	is_assignable BOOLEAN NOT NULL DEFAULT TRUE,  -- eligible for random assignment to new users; set FALSE for test/admin squads
 	created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-	updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+	updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+	pool_ids SMALLINT[] NOT NULL DEFAULT '{}'    -- empty until assigned manually
 );
 INSERT INTO remnawave_internal_squads(squad_uuid, name)
 VALUES('702dc3fc-2bd9-4d50-8637-2383fd7194ee', 'basic-01');

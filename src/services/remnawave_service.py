@@ -121,16 +121,14 @@ async def create_panel_user(telegram_id: int,
                             expire_at: datetime) -> tuple[uuid.UUID, str]:
     """Create a new user in Remnawave Panel.
 
-    Assigns a random active internal squad from the local DB.
+    Assigns all internal squads from one randomly selected pool.
     Returns (remnawave_uuid, subscription_url).
     Raises RemnawaveError on any API failure.
     """
     username = _sanitize_username(telegram_id, tg_username)
-    squad_uuid = await remnawave_db.get_random_active_remnawave_squad_uuid()
-    if squad_uuid is None:
-        logger.warning("No active Remnawave squads in DB — creating user without squad assignment")
-
-    squads = [squad_uuid] if squad_uuid else []
+    squads = await remnawave_db.get_random_remnawave_pool_squads()
+    if not squads:
+        logger.warning("No eligible Remnawave pools — creating user without squads (tg_id=%s)", telegram_id)
 
     try:
         dto = CreateUserRequestDto(

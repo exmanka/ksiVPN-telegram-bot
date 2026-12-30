@@ -1,7 +1,6 @@
 import asyncio
 import logging
 import html
-import uuid
 from collections import defaultdict
 from datetime import datetime, timedelta
 from enum import Enum
@@ -462,12 +461,6 @@ def is_in_grace_window(expiration: datetime, price, now: datetime, grace: GraceS
 _panel_sync_locks: defaultdict[int, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-async def _pre_grace_internal_squads_fallback() -> list[uuid.UUID]:
-    """Squads to restore when nothing usable was captured: a random assignable squad."""
-    base = await remnawave_db.get_random_active_remnawave_squad_uuid()
-    return [base] if base else []
-
-
 async def sync_panel_user(client_id: int) -> PanelSyncResult:
     """Bring the client's Remnawave user in line with the bot DB (the source of truth).
 
@@ -512,8 +505,8 @@ async def sync_panel_user(client_id: int) -> PanelSyncResult:
         if state['grace_started_at'] is not None:
             internal = state['pre_grace_internal_squads']
             if not internal:
-                logger.warning("Client %s leaves grace without captured squads — assigning fallback squads", client_id)
-                internal = await _pre_grace_internal_squads_fallback()
+                internal = await remnawave_db.get_random_remnawave_pool_squads()
+                logger.warning("Client %s leaves grace without captured squads — fallback squads=%s", client_id, internal)
             pre_external = state['pre_grace_external_squad_uuid']
             # Touch the external squad only if grace could have changed it.
             external = pre_external if (grace.external_squad_uuid or pre_external) else UNSET

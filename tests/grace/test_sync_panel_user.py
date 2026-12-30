@@ -25,6 +25,7 @@ from src.services.remnawave_service import UNSET
 
 BASE = uuid.UUID('aaaaaaaa-0000-0000-0000-000000000001')
 TG = uuid.UUID('aaaaaaaa-0000-0000-0000-000000000002')
+BYPASS = uuid.UUID('aaaaaaaa-0000-0000-0000-000000000003')
 GRACE_EXT = uuid.UUID('bbbbbbbb-0000-0000-0000-000000000001')
 PROMO_EXT = uuid.UUID('bbbbbbbb-0000-0000-0000-000000000002')
 RW_USER = uuid.UUID('cccccccc-0000-0000-0000-000000000001')
@@ -74,7 +75,7 @@ def db(monkeypatch):
         'get_client_panel_state': AsyncMock(),
         'start_client_grace': AsyncMock(return_value=True),
         'clear_client_grace': AsyncMock(),
-        'get_random_active_remnawave_squad_uuid': AsyncMock(return_value=BASE),
+        'get_random_remnawave_pool_squads': AsyncMock(return_value=[BASE, BYPASS]),
     }
     for name, mock in mocks.items():
         monkeypatch.setattr(inf.remnawave_db, name, mock)
@@ -120,6 +121,7 @@ async def test_active_subscription_only_syncs_real_expiration(db, panel, grace):
     assert await inf.sync_panel_user(1) is inf.PanelSyncResult.REGULAR
     panel['update_panel_user'].assert_awaited_once_with(RW_USER, expire_at=EXPIRATION)
     panel['get_panel_user_squads'].assert_not_awaited()
+    db['get_random_remnawave_pool_squads'].assert_not_awaited()
 
 
 async def test_entering_grace_captures_and_applies_grace_state(db, panel, grace):
@@ -206,6 +208,7 @@ async def test_leaving_grace_restores_admin_made_squad_mix_as_is(db, panel, grac
     await inf.sync_panel_user(1)
 
     assert panel['update_panel_user'].await_args.kwargs['internal_squads'] == [BASE, TG]
+    db['get_random_remnawave_pool_squads'].assert_not_awaited()
 
 
 async def test_leaving_grace_clears_external_squad_when_user_had_none(db, panel, grace):
@@ -231,15 +234,19 @@ async def test_leaving_grace_without_external_config_leaves_it_untouched(db, pan
     assert panel['update_panel_user'].await_args.kwargs['external_squad'] is UNSET
 
 
-async def test_leaving_grace_without_captured_squads_uses_fallback(db, panel, grace):
+@pytest.mark.parametrize('captured', [None, []])
+@pytest.mark.parametrize('squads', [[BASE, BYPASS], []])
+async def test_leaving_grace_without_captured_squads_uses_fallback(db, panel, grace, captured, squads):
+    db['get_random_remnawave_pool_squads'].return_value = squads
     db['get_client_panel_state'].return_value = _state(
         now=EXPIRATION + timedelta(days=1), expiration_date=EXPIRATION + timedelta(days=31),
-        grace_started_at=EXPIRATION, pre_grace_internal_squads=None,
+        grace_started_at=EXPIRATION, pre_grace_internal_squads=captured,
     )
 
     await inf.sync_panel_user(1)
 
-    assert panel['update_panel_user'].await_args.kwargs['internal_squads'] == [BASE]
+    db['get_random_remnawave_pool_squads'].assert_awaited_once_with()
+    assert panel['update_panel_user'].await_args.kwargs['internal_squads'] == squads
     db['clear_client_grace'].assert_awaited_once_with(1)
 
 

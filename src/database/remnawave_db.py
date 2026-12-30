@@ -148,19 +148,22 @@ async def get_client_grace_started_at_by_telegramID(telegram_id: int) -> datetim
             telegram_id)
 
 
-async def get_random_active_remnawave_squad_uuid() -> uuid.UUID | None:
-    """Return a random squad UUID eligible for assignment to a new user.
+async def get_random_remnawave_pool_squads() -> list[uuid.UUID]:
+    """Pick one complete pool uniformly, or return [] if none is available.
 
-    Filters by both is_active (squad exists in panel) and is_assignable
-    (squad is not a test/admin-only squad).
+    Check flags after grouping so an unavailable member excludes its whole pool.
+    Keep the standalone query in scripts/provision_remnawave_client.py in sync.
     """
     async with acquire() as conn:
-        return await conn.fetchval(
+        squads = await conn.fetchval(
             '''
-            SELECT squad_uuid
+            SELECT array_agg(DISTINCT squad_uuid)
             FROM remnawave_internal_squads
-            WHERE is_active = TRUE
-              AND is_assignable = TRUE
+            CROSS JOIN LATERAL unnest(pool_ids) AS pools(pool_id)
+            WHERE pool_id IS NOT NULL
+            GROUP BY pool_id
+            HAVING bool_and(is_active AND is_assignable)
             ORDER BY RANDOM()
             LIMIT 1;
             ''')
+        return squads or []

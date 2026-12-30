@@ -12,15 +12,15 @@
 - Если в панели уже есть пользователь с этим telegram_id (создан, но запись
   в БД не дошла) — не создаёт дубликат, а привязывает его и синхронизирует
   expire_at с БД бота.
-- Иначе создаёт пользователя в панели (username как в боте, случайный
-  активный assignable squad, expire_at из `clients_subscriptions`) и пишет
+- Иначе создаёт пользователя в панели (username как в боте, все сквады
+  случайного доступного пула, expire_at из `clients_subscriptions`) и пишет
   `clients_remnawave`.
 
 Пользователю ничего не отправляется — после --apply ссылка доступна
 в «Моей подписке».
 
 По умолчанию — dry-run: изменения не применяются, только выводится отчёт.
-Ключ --apply создаёт пользователя в панели и пишет в БД.
+Ключ --apply применяет изменения. При создании пользователя пул выбирается заново.
 
 Требования
 ----------
@@ -133,16 +133,20 @@ async def _get_client(conn: asyncpg.Connection, client_id: int) -> asyncpg.Recor
         client_id)
 
 
-async def _get_random_active_squad_uuid(conn: asyncpg.Connection) -> uuid.UUID | None:
-    return await conn.fetchval(
+async def _get_random_pool_squads(conn: asyncpg.Connection) -> list[uuid.UUID]:
+    """Mirror remnawave_db.get_random_remnawave_pool_squads without importing the bot."""
+    squads = await conn.fetchval(
         '''
-        SELECT squad_uuid
+        SELECT array_agg(DISTINCT squad_uuid)
         FROM remnawave_internal_squads
-        WHERE is_active = TRUE
-          AND is_assignable = TRUE
+        CROSS JOIN LATERAL unnest(pool_ids) AS pools(pool_id)
+        WHERE pool_id IS NOT NULL
+        GROUP BY pool_id
+        HAVING bool_and(is_active AND is_assignable)
         ORDER BY RANDOM()
         LIMIT 1;
         ''')
+    return squads or []
 
 
 async def _insert_client_remnawave(conn: asyncpg.Connection,
@@ -226,10 +230,10 @@ async def main(client_id: int, apply: bool) -> None:
             return
 
         username = _sanitize_username(telegram_id, client['username'])
-        squad_uuid = await _get_random_active_squad_uuid(conn)
-        if squad_uuid is None:
-            logger.warning("No active assignable Remnawave squads in DB — user will be created without a squad")
-        logger.info("Will create panel user: username=%s squad=%s expire_at=%s", username, squad_uuid, expire_at_utc)
+        squads = await _get_random_pool_squads(conn)
+        if not squads:
+            logger.warning("No eligible Remnawave pools — user will be created without squads (tg_id=%s)", telegram_id)
+        logger.info("Will create panel user: username=%s squads=%s expire_at=%s", username, squads, expire_at_utc)
 
         if not apply:
             logger.info("Dry-run mode — no changes written. Re-run with --apply to apply.")
@@ -239,7 +243,7 @@ async def main(client_id: int, apply: bool) -> None:
             username=username,
             expire_at=expire_at_utc,
             telegram_id=telegram_id,
-            active_internal_squads=[squad_uuid] if squad_uuid else None,
+            active_internal_squads=squads or None,
         ))
         logger.info("Created Remnawave user %s", response.uuid)
         await _insert_client_remnawave(conn, client_id, response.uuid, response.subscription_url)

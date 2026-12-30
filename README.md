@@ -167,38 +167,44 @@ With built-in Caddy:
 docker compose --env-file .env --env-file .env.local --profile with-reverse-proxy up -d --build && docker compose logs -f
 ```
 
-### 7. Sync Remnawave squads (first run only)
-Populate the `remnawave_internal_squads` table from your Remnawave Panel before users start registering:
+### 7. Sync Remnawave squads and configure pools
+
+Sync on first setup and after panel changes. Run without `--apply` to preview.
+
 ```bash
-# Requires Python 3.12
 python3.12 -m venv .venv && .venv/bin/pip install asyncpg remnawave-api==2.8.1
-
-# Dry run — review what would be synced
 POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=54320 \
-  POSTGRES_USER=ksivpn-tgbot POSTGRES_PASSWORD=<password> POSTGRES_DB=ksivpn-tgbot \
-  REMNAWAVE_BASE_URL=https://panel.example.com REMNAWAVE_TOKEN=<token> \
-  .venv/bin/python scripts/sync_remnawave_squads.py
-
-# Apply
-POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=54320 \
-  POSTGRES_USER=ksivpn-tgbot POSTGRES_PASSWORD=<password> POSTGRES_DB=ksivpn-tgbot \
-  REMNAWAVE_BASE_URL=https://panel.example.com REMNAWAVE_TOKEN=<token> \
+  POSTGRES_USER=ksivpn-tgbot POSTGRES_PASSWORD='<password>' POSTGRES_DB=ksivpn-tgbot \
+  REMNAWAVE_BASE_URL=https://panel.example.com REMNAWAVE_TOKEN='<token>' \
   .venv/bin/python scripts/sync_remnawave_squads.py --apply
 ```
 
-### 8. (Optional) Enable the «Telegram only» grace period
-After a paid subscription expires, the client keeps Telegram access for `DOTENV_TGBOT_REMNAWAVE_GRACE_DAYS` days to reach the bot and renew. Until the subscription expires the panel keeps the real expiration date, so the VPN app shows the same date as the bot.
+First time all squads have empty `pool_ids`. You need to assign pools by UUID.  Older databases require [migration 016](postgres/migrations/016_remnawave_squad_pools.sql) first.
 
-1. In the panel:
-   - create an inbound with sniffing enabled whose routing sends `geoip:telegram` / `geosite:telegram` to `DIRECT` and blocks everything else, and a host for it;
-   - create an internal squad containing only this inbound — for the grace period the bot replaces the user's regular squads with it and restores them after a renewal;
-   - optionally create an external squad for the grace period.
-2. Sync the squads (step 7) and exclude the grace squad from random assignment to new users:
 ```sql
-UPDATE remnawave_internal_squads SET is_assignable = FALSE WHERE squad_uuid = '<grace-squad-uuid>';
+SELECT name, squad_uuid, pool_ids, is_active, is_assignable FROM remnawave_internal_squads;
+BEGIN;
+UPDATE remnawave_internal_squads SET pool_ids = '{1}' WHERE squad_uuid IN ('<basic-01-uuid>', '<bypass-01-uuid>');
+UPDATE remnawave_internal_squads SET pool_ids = '{2}' WHERE squad_uuid IN ('<basic-02-uuid>', '<bypass-02-uuid>');
+UPDATE remnawave_internal_squads SET pool_ids = '{1,2}' WHERE squad_uuid = '<shared-uuid>'; -- optional
+COMMIT;
 ```
-3. Apply migration `postgres/migrations/014_clients_remnawave_grace.sql`.
-4. Set `DOTENV_TGBOT_REMNAWAVE_GRACE_ENABLED=true`, `DOTENV_TGBOT_REMNAWAVE_GRACE_INTERNAL_SQUAD_UUID` (and optionally `..._EXTERNAL_SQUAD_UUID`) and restart the bot.
+
+The bot picks one eligible pool uniformly and assigns all its squads. Every member must be active and assignable. With no eligible pools, new users get no squads. Fix their assignments manually in Remnawave.
+
+### 8. (Optional) Enable the «Telegram only» grace period
+
+After a paid subscription expires, users keep Telegram access for 3 days by default. Renewal restores their previous squads. Older databases require [migration 014](postgres/migrations/014_clients_remnawave_grace.sql).
+
+1. Create a host and inbound with sniffing enabled. Route `geoip:telegram` and `geosite:telegram` to `DIRECT` and block everything else.
+2. Add the inbound to every regular squad. Create a grace squad with just this inbound.
+3. Sync as in step 7 and exclude the grace squad from all pools.
+
+```sql
+UPDATE remnawave_internal_squads SET is_assignable = FALSE, pool_ids = '{}' WHERE squad_uuid = '<grace-squad-uuid>';
+```
+
+Set `DOTENV_TGBOT_REMNAWAVE_GRACE_ENABLED=true` and `DOTENV_TGBOT_REMNAWAVE_GRACE_INTERNAL_SQUAD_UUID`, then restart the bot. See [grace settings](#remnawave-panel) for duration and the optional external squad.
 
 ### 9. Configure subscriptions and promo codes
 Edit subscription plans, promo codes and referral settings directly in PostgreSQL. The schema is initialized from [`postgres/initdb/001_init_schema.sql`](postgres/initdb/001_init_schema.sql) with example rows — update the `subscriptions` table to match your pricing.
