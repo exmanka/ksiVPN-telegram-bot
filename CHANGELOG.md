@@ -4,6 +4,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-30
+Device management, subscription reminders and Telegram-only grace period
+
+### Added
+#### Subscription & devices
+- [`baa8018`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/baa8018), [`439c535`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/439c535), [`e770992`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/e770992) — add a «Subscription menu» with «About subscription», «My devices» and a «Locations status» button
+- [`3556efd`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/3556efd), [`c53abfc`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/c53abfc) — show the VPN app, connection date and last activity for each HWID device and add a «Remove device» button
+- [`c935d0f`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/c935d0f), [`506cf7a`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/506cf7a) — add a configurable Telegram-only grace period after a paid subscription expires and restore the client's previous squads on renewal (migration `014`)
+- [`c269550`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/c269550), [`4a4db09`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/4a4db09) — add configurable first connection reminders for new clients and notify the admin when a reminder is sent (migration `015`)
+
+#### Remnawave Panel
+- [`161a287`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/161a287) — handle `user.revoked` webhooks to refresh the cached subscription URL after revocation
+- [`4c0d387`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/4c0d387) — add `scripts/provision_remnawave_client.py` to create or link a panel user after a failed registration in Remnawave
+- [`9dee7fb`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/9dee7fb) — assign all squads from one random eligible pool on registration, manual provisioning or exit from grace without saved squads (configure `pool_ids` manually after migration `016`)
+
+### Changed
+#### Subscription & payments
+- [`000aab8`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/000aab8), [`4029ace`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/4029ace) — show the active device count and limit on the subscription card, send it after referral promo activation or the first successful payment and include the personal link in «How to connect»
+- [`9cdfcce`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/9cdfcce) — replace 30-minute polling for expiration notifications with PostgreSQL triggers, `LISTEN/NOTIFY` and a `SubscriptionEventsWorker` that processes overdue events on startup (migration `013`)
+- [`a88d6f6`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/a88d6f6) — round renewal charges up to whole rubles and show actual savings after rounding and applying the minimum payment
+
+#### Database connection
+- [`0403c83`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/0403c83) — switch the bot and maintenance scripts from `remnawave` 2.7.1 to `remnawave-api` 2.8.1
+- [`8572d22`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/8572d22) — split `postgres_dbms.py` into domain-specific DB modules and move connection management to `connection.py`
+- [`0c97e13`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/0c97e13) — update the default internal squad in the DB schema to `basic-01`
+
+### Fixed
+- [`b8b1fcd`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/b8b1fcd) — remove unused DB functions
+- [`53f113b`](https://github.com/exmanka/ksiVPN-telegram-bot/commit/53f113b) — remove `scripts/list_squad_telegram_ids.py` and update setup instructions for the remaining scripts
+
 ## [1.1.1] - 2026-09-01
 Resilient Telegram API calls and referral bonus fix
 
