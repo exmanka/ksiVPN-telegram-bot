@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING, ROUND_HALF_UP
 from typing import Awaitable, Callable
 
 from src.database import clients_db, payments_db, subscriptions_db
@@ -63,10 +63,10 @@ class InitiatedPayment:
 
     payment_id: int
     payment_url: str
-    price: float
+    price: int
     sub_title: str
     days_number: int
-    discount: float
+    discount_amount: int
     is_test_payment: bool
 
 
@@ -125,14 +125,16 @@ class PaymentService:
         sub_id, sub_title, _, sub_price = await subscriptions_db.get_subscription_info_by_clientID(client_id)
 
         is_test_payment = telegram_id in self._test_user_ids
-        if is_test_payment:
-            sub_price = float(self._test_price)
+        monthly_price = self._test_price if is_test_payment else Decimal(str(sub_price))
 
-        # Per-30-day reference price scaled to actual days, with discount.
-        raw_price = Decimal(str(sub_price)) / 30 * days_number * Decimal(str(1 - discount))
-        price = max(raw_price, _MIN_PRICE)
-        # Round to 2 decimals — providers expect "300.00" not "299.999...".
-        price = price.quantize(Decimal("0.01"))
+        # Divide last so a repeating daily rate cannot push an exact price up a ruble.
+        raw_price = monthly_price * days_number * (1 - Decimal(str(discount))) / 30
+        whole_rubles = max(raw_price, _MIN_PRICE).to_integral_value(rounding=ROUND_CEILING)
+        price = whole_rubles.quantize(Decimal("0.01"))  # Keep the provider format "478.00".
+
+        # Show the actual savings after rounding the charge and applying the minimum.
+        savings = max(Decimal(0), monthly_price * days_number / 30 - price)
+        discount_amount = int(savings.to_integral_value(rounding=ROUND_HALF_UP))
 
         payment_id = await repository.insert_payment(
             client_id=client_id,
@@ -184,10 +186,10 @@ class PaymentService:
         return InitiatedPayment(
             payment_id=payment_id,
             payment_url=invoice.payment_url,
-            price=float(price),
+            price=int(price),
             sub_title=sub_title,
             days_number=days_number,
-            discount=discount,
+            discount_amount=discount_amount,
             is_test_payment=is_test_payment,
         )
 

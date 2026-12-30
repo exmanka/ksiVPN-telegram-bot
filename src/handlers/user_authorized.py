@@ -313,13 +313,8 @@ async def _initiate_payment(
 
     # Build the payment-link message with discount/test annotations.
     discount_str = ''
-    if discount:
-        # Re-derive shown discount amount for the message text. Mirrors the
-        # legacy formula so the user sees consistent numbers.
-        sub_price_proxy = initiated.price / (days_number * (1 - discount) / 30)
-        discount_str = loc.internal.msgs['discount_str'].format(
-            sub_price_proxy / 30 * days_number * discount
-        )
+    if initiated.discount_amount:
+        discount_str = loc.internal.msgs['discount_str'].format(initiated.discount_amount)
     test_note = loc.internal.msgs['test_price_note'] if initiated.is_test_payment else ''
 
     message_info = await message.answer(
