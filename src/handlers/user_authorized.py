@@ -352,7 +352,7 @@ async def sub_renewal_days_30(message: Message, state: FSMContext):
 @throttling_mw.antiflood(rate_limit=4)
 async def sub_renewal_days_90(message: Message, state: FSMContext):
     """Pick 90-day subscription, then prompt the user to choose a payment provider."""
-    await _go_to_payment(message, state, days_number=90, discount=.1)
+    await _go_to_payment(message, state, days_number=90, discount=.2)
 
 
 @router.message(
@@ -363,7 +363,7 @@ async def sub_renewal_days_90(message: Message, state: FSMContext):
 @throttling_mw.antiflood(rate_limit=4)
 async def sub_renewal_days_365(message: Message, state: FSMContext):
     """Pick 365-day subscription, then prompt the user to choose a payment provider."""
-    await _go_to_payment(message, state, days_number=365, discount=.15)
+    await _go_to_payment(message, state, days_number=365, discount=.3)
 
 
 @router.message(
